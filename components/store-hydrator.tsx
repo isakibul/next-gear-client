@@ -9,7 +9,7 @@ import { useWishlistStore } from "@/store/wishlist-store";
 
 export function StoreHydrator() {
   const { data: session, status } = useSession();
-  const user = !session?.error ? (session?.user ?? null) : null;
+  const userId = !session?.error ? (session?.user?.id ?? null) : null;
 
   const theme = useThemeStore((s) => s.theme);
   const initTheme = useThemeStore((s) => s.initTheme);
@@ -24,12 +24,12 @@ export function StoreHydrator() {
 
   useEffect(() => {
     if (status === "loading") return;
-    if (user) {
+    if (userId) {
       void refreshWishlist();
     } else {
       clearWishlist();
     }
-  }, [status, user, refreshWishlist, clearWishlist]);
+  }, [status, userId, refreshWishlist, clearWishlist]);
 
   return (
     <Toaster
