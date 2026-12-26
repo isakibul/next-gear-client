@@ -21,8 +21,9 @@ import {
 import { ApiError, apiRequest } from "@/lib/api";
 import { showToast } from "@/lib/toast";
 import { useCartStore } from "@/store/cart-store";
+import { useCatalogStore } from "@/store/catalog-store";
 import { useWishlistStore } from "@/store/wishlist-store";
-import { Category, PaginationMeta, Product } from "@/lib/types";
+import { PaginationMeta, Product } from "@/lib/types";
 
 type SortMode = "newest" | "price_asc" | "price_desc" | "rating";
 
@@ -40,12 +41,13 @@ function HomePageContent() {
   const { addToCart, isInCart } = useCartStore();
   const { isWishlisted, toggleWishlist } = useWishlistStore();
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoryPreviews, setCategoryPreviews] = useState<
-    Record<string, string>
-  >({});
-  const [deals, setDeals] = useState<Product[]>([]);
-  const [allBrands, setAllBrands] = useState<string[]>([]);
+  const categories = useCatalogStore((s) => s.categories);
+  const categoryPreviews = useCatalogStore((s) => s.categoryPreviews);
+  const deals = useCatalogStore((s) => s.deals);
+  const allBrands = useCatalogStore((s) => s.allBrands);
+  const fetchCategories = useCatalogStore((s) => s.fetchCategories);
+  const fetchCatalogSnapshot = useCatalogStore((s) => s.fetchCatalogSnapshot);
+
   const [products, setProducts] = useState<Product[]>([]);
   const [meta, setMeta] = useState<PaginationMeta | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,39 +94,37 @@ function HomePageContent() {
     setPage(1);
   }, [searchParams]);
 
-  // Load categories, featured deals, and brand list once
+  // Load categories, featured deals, and brand list via deduplicated store cache
   useEffect(() => {
-    void apiRequest<{ data: Category[] }>("/categories")
-      .then((res) => setCategories(res.data || []))
-      .catch(() => undefined);
-
-    void apiRequest<{ data: Product[] }>("/products?status=PUBLISHED&limit=50")
-      .then((res) => {
-        const list = res.data || [];
-        const onSale = list.filter(
-          (p) =>
-            p.compareAtPrice && Number(p.compareAtPrice) > Number(p.price),
-        );
-        setDeals(onSale.slice(0, 4));
-        const brands = Array.from(
-          new Set(list.map((p) => p.brand).filter((b): b is string => Boolean(b))),
-        ).sort();
-        setAllBrands(brands);
-
-        const previews: Record<string, string> = {};
-        for (const p of list) {
-          if (p.category?.slug && p.imageUrl && !previews[p.category.slug]) {
-            previews[p.category.slug] = p.imageUrl;
-          }
-        }
-        setCategoryPreviews(previews);
-      })
-      .catch(() => undefined);
-  }, []);
+    void fetchCategories();
+    void fetchCatalogSnapshot();
+  }, [fetchCategories, fetchCatalogSnapshot]);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
     try {
+      const isDefaultUnfilteredFirstPage =
+        page === 1 &&
+        sort === "newest" &&
+        !search.trim() &&
+        !activeCategory &&
+        !activeBrand &&
+        !minPrice.trim() &&
+        !maxPrice.trim() &&
+        !inStockOnly;
+
+      if (isDefaultUnfilteredFirstPage) {
+        const snapshot = await fetchCatalogSnapshot();
+        setProducts(snapshot.slice(0, 12));
+        setMeta({
+          page: 1,
+          limit: 12,
+          total: snapshot.length,
+          totalPages: Math.max(1, Math.ceil(snapshot.length / 12)),
+        });
+        return;
+      }
+
       const params = new URLSearchParams({
         page: String(page),
         limit: "12",
@@ -160,6 +160,7 @@ function HomePageContent() {
     maxPrice,
     inStockOnly,
     sort,
+    fetchCatalogSnapshot,
   ]);
 
   useEffect(() => {

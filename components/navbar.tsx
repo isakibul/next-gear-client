@@ -18,9 +18,10 @@ import {
 } from "@/components/icons";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useCartStore } from "@/store/cart-store";
+import { useCatalogStore } from "@/store/catalog-store";
 import { useWishlistStore } from "@/store/wishlist-store";
 import { apiRequest } from "@/lib/api";
-import type { Category, Product } from "@/lib/types";
+import type { Product } from "@/lib/types";
 
 const getInitials = (name: string) =>
   name
@@ -42,7 +43,8 @@ export function Navbar() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Categories for nav strip
-  const [categories, setCategories] = useState<Category[]>([]);
+  const categories = useCatalogStore((s) => s.categories);
+  const fetchCategories = useCatalogStore((s) => s.fetchCategories);
 
   // Live search state
   const [query, setQuery] = useState("");
@@ -52,10 +54,8 @@ export function Navbar() {
   const searchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    void apiRequest<{ data: Category[] }>("/categories")
-      .then((res) => setCategories(res.data || []))
-      .catch(() => undefined);
-  }, []);
+    void fetchCategories();
+  }, [fetchCategories]);
 
   useEffect(() => {
     const trimmed = query.trim();
