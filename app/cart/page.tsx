@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ShoppingBagIcon, TrashIcon } from "@/components/icons";
 import { CartPageSkeleton, Skeleton } from "@/components/page-skeletons";
@@ -25,21 +25,30 @@ export default function CartPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
 
+  const fetchedIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
+    let active = true;
     const loadDetails = async () => {
-      const missing = items.filter((item) => !productMap[item.productId]);
+      const missing = items.filter(
+        (item) => !fetchedIdsRef.current.has(item.productId),
+      );
       if (missing.length === 0) return;
+      missing.forEach((item) => fetchedIdsRef.current.add(item.productId));
 
       const results = await Promise.allSettled(
         missing.map((item) =>
           apiRequest<Product>(`/products/${item.productId}`),
         ),
       );
+      if (!active) return;
 
       const next: Record<string, Product> = {};
-      results.forEach((result) => {
+      results.forEach((result, idx) => {
         if (result.status === "fulfilled") {
           next[result.value.id] = result.value;
+        } else {
+          fetchedIdsRef.current.delete(missing[idx].productId);
         }
       });
 
@@ -49,7 +58,10 @@ export default function CartPage() {
     };
 
     void loadDetails();
-  }, [items, productMap]);
+    return () => {
+      active = false;
+    };
+  }, [items]);
 
   const subtotal = items.reduce((sum, item) => {
     const product = productMap[item.productId];
@@ -288,9 +300,17 @@ export default function CartPage() {
         description="All reserved items will be removed from your bag and released back to stock."
         confirmLabel="Clear bag"
         onCancel={() => setConfirmClear(false)}
-        onConfirm={() => {
+        onConfirm={async () => {
           setConfirmClear(false);
-          void clearCart();
+          try {
+            await clearCart();
+            showToast("Bag cleared", "info");
+          } catch (err) {
+            showToast(
+              err instanceof ApiError ? err.message : "Failed to clear bag",
+              "error",
+            );
+          }
         }}
       />
     </div>

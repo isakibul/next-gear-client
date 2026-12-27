@@ -134,6 +134,13 @@ export default function WishlistPage() {
                       try {
                         await toggleWishlist(product.id);
                         showToast("Removed from wishlist", "info");
+                      } catch (err) {
+                        showToast(
+                          err instanceof ApiError
+                            ? err.message
+                            : "Failed to remove item",
+                          "error",
+                        );
                       } finally {
                         setBusyId(null);
                       }

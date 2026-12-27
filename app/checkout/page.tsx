@@ -3,7 +3,7 @@
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { MapPinIcon, TagIcon } from "@/components/icons";
 import { CheckoutPageSkeleton } from "@/components/page-skeletons";
 import { Badge, btnPrimaryCls, btnSecondaryCls, inputCls } from "@/components/ui";
@@ -57,8 +57,11 @@ export default function CheckoutPage() {
     );
   };
 
+  const userId = user?.id ?? null;
+  const userName = user?.name ?? "";
+
   useEffect(() => {
-    if (authLoading || !user) return;
+    if (authLoading || !userId) return;
 
     let active = true;
     const loadProfileAndAddresses = async () => {
@@ -78,12 +81,12 @@ export default function CheckoutPage() {
         if (profileRes.status === "fulfilled") {
           setProfile(profileRes.value);
           if (!defaultAddr) {
-            setName(profileRes.value.name || user.name);
+            setName(profileRes.value.name || userName);
             setAddress(profileRes.value.address || "");
             setPhone(profileRes.value.phone || "");
           }
         } else if (!defaultAddr) {
-          setName(user.name);
+          setName(userName);
         }
 
         if (defaultAddr) {
@@ -99,15 +102,20 @@ export default function CheckoutPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [user, authLoading]);
+  }, [userId, authLoading]);
+
+  const fetchedProductIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (items.length === 0) return;
 
     let active = true;
     const loadProducts = async () => {
-      const missing = items.filter((item) => !productMap[item.productId]);
+      const missing = items.filter(
+        (item) => !fetchedProductIdsRef.current.has(item.productId),
+      );
       if (missing.length === 0) return;
+      missing.forEach((item) => fetchedProductIdsRef.current.add(item.productId));
 
       const results = await Promise.allSettled(
         missing.map((item) =>
@@ -117,9 +125,11 @@ export default function CheckoutPage() {
       if (!active) return;
 
       const next: Record<string, Product> = {};
-      results.forEach((result) => {
+      results.forEach((result, idx) => {
         if (result.status === "fulfilled") {
           next[result.value.id] = result.value;
+        } else {
+          fetchedProductIdsRef.current.delete(missing[idx].productId);
         }
       });
 
@@ -133,7 +143,7 @@ export default function CheckoutPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [items, productMap]);
+  }, [items]);
 
   const subtotal = items.reduce((sum, item) => {
     const product = productMap[item.productId];
@@ -149,6 +159,10 @@ export default function CheckoutPage() {
   const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
     if (!code) return;
+    if (subtotal <= 0) {
+      showToast("Please wait for your bag items to finish loading", "info");
+      return;
+    }
     setApplyingCoupon(true);
     try {
       const res = await apiRequest<CouponValidation>("/coupons/validate", {
@@ -436,7 +450,7 @@ export default function CheckoutPage() {
         </div>
 
         <div className="lg:col-span-5">
-          <div className="glass-card rounded-2xl p-6 space-y-5 sticky top-24">
+          <div className="glass-card rounded-2xl p-6 space-y-5 sticky top-36">
             <h2 className="text-sm font-semibold text-text">
               Order Summary ({items.length})
             </h2>

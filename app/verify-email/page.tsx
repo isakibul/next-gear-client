@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { btnPrimaryCls, inputCls } from "@/components/ui";
 import { showToast } from "@/lib/toast";
 import { ApiError, apiRequest } from "@/lib/api";
@@ -10,14 +10,17 @@ import { ApiError, apiRequest } from "@/lib/api";
 export default function VerifyEmailPage() {
   const router = useRouter();
 
-  const [email, setEmail] = useState(() =>
-    typeof window !== "undefined"
-      ? new URLSearchParams(window.location.search).get("email") || ""
-      : "",
-  );
+  const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
+
+  useEffect(() => {
+    const queryEmail = new URLSearchParams(window.location.search).get("email");
+    if (queryEmail) {
+      setEmail(queryEmail);
+    }
+  }, []);
 
   const handleVerify = async (e: FormEvent) => {
     e.preventDefault();

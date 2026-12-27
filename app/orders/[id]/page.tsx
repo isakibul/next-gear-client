@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PrinterIcon } from "@/components/icons";
@@ -16,6 +17,8 @@ const STEPS: OrderStatus[] = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED"];
 
 export default function OrderDetailsPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const { status: sessionStatus } = useSession();
   const { addToCart, openDrawer } = useCartStore();
 
   const [order, setOrder] = useState<Order | null>(null);
@@ -23,11 +26,21 @@ export default function OrderDetailsPage() {
   const [cancelling, setCancelling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [reordering, setReordering] = useState(false);
-  const [justConfirmed] = useState(() =>
-    typeof window !== "undefined"
-      ? new URLSearchParams(window.location.search).get("confirmed") === "1"
-      : false,
-  );
+  const [justConfirmed, setJustConfirmed] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("confirmed") === "1") {
+      setJustConfirmed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (sessionStatus === "unauthenticated") {
+      setOrder(null);
+      router.replace("/login");
+    }
+  }, [sessionStatus, router]);
 
   const loadOrder = useCallback(async () => {
     setLoading(true);
@@ -44,7 +57,7 @@ export default function OrderDetailsPage() {
     } finally {
       setLoading(false);
     }
-  }, [params.id, showToast]);
+  }, [params.id]);
 
   useEffect(() => {
     if (!params.id) return;
@@ -77,17 +90,29 @@ export default function OrderDetailsPage() {
     setReordering(true);
     try {
       let added = 0;
+      let skipped = 0;
       for (const item of order.orderItems) {
         const product = await apiRequest<Product>(
           `/products/${item.productId}`,
         ).catch(() => null);
-        if (product?.inventoryId) {
+        if (!product?.inventoryId) {
+          skipped += 1;
+          continue;
+        }
+        try {
           await addToCart(product.id, product.inventoryId, item.quantity);
           added += 1;
+        } catch {
+          skipped += 1;
         }
       }
       if (added > 0) {
-        showToast(`Added ${added} item(s) to your bag`, "success");
+        showToast(
+          skipped > 0
+            ? `Added ${added} item(s) to your bag (${skipped} unavailable)`
+            : `Added ${added} item(s) to your bag`,
+          "success",
+        );
         openDrawer();
       } else {
         showToast("Items from this order are currently unavailable", "error");

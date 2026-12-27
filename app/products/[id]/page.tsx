@@ -38,7 +38,7 @@ export async function generateMetadata({
       },
     };
   } catch {
-    return { title: "Product | Aura Shop" };
+    return { title: "Product | Velocity" };
   }
 }
 

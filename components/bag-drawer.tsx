@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ShoppingBagIcon, TrashIcon, XIcon } from "@/components/icons";
 import { btnPrimaryCls, btnSecondaryCls } from "@/components/ui";
 import { showToast } from "@/lib/toast";
@@ -45,13 +45,18 @@ export function BagDrawer() {
     };
   }, [drawerOpen, closeDrawer]);
 
+  const fetchedIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     if (!drawerOpen || items.length === 0) return;
 
     let active = true;
     const loadMissing = async () => {
-      const missing = items.filter((item) => !productMap[item.productId]);
+      const missing = items.filter(
+        (item) => !fetchedIdsRef.current.has(item.productId),
+      );
       if (missing.length === 0) return;
+      missing.forEach((item) => fetchedIdsRef.current.add(item.productId));
 
       const results = await Promise.allSettled(
         missing.map((item) =>
@@ -61,9 +66,11 @@ export function BagDrawer() {
       if (!active) return;
 
       const next: Record<string, Product> = {};
-      results.forEach((result) => {
+      results.forEach((result, idx) => {
         if (result.status === "fulfilled") {
           next[result.value.id] = result.value;
+        } else {
+          fetchedIdsRef.current.delete(missing[idx].productId);
         }
       });
 
@@ -77,7 +84,7 @@ export function BagDrawer() {
       active = false;
       clearTimeout(timer);
     };
-  }, [drawerOpen, items, productMap]);
+  }, [drawerOpen, items]);
 
   if (!drawerOpen) return null;
 
@@ -295,7 +302,17 @@ export function BagDrawer() {
 
             <button
               type="button"
-              onClick={() => void clearCart()}
+              onClick={async () => {
+                try {
+                  await clearCart();
+                  showToast("Bag cleared", "info");
+                } catch (err) {
+                  showToast(
+                    err instanceof ApiError ? err.message : "Failed to clear bag",
+                    "error",
+                  );
+                }
+              }}
               className="w-full text-center text-xs text-text-subtle hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
             >
               Clear bag

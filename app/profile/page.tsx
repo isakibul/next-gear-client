@@ -55,8 +55,11 @@ export default function ProfilePage() {
     }
   }, []);
 
+  const userId = user?.id ?? null;
+  const userName = user?.name ?? "";
+
   useEffect(() => {
-    if (authLoading || !user) return;
+    if (authLoading || !userId) return;
 
     let active = true;
     const load = async () => {
@@ -67,13 +70,13 @@ export default function ProfilePage() {
         setName(res.name || "");
         setAddress(res.address || "");
         setPhone(res.phone || "");
-        setAddrRecipient(res.name || user.name);
+        setAddrRecipient(res.name || userName);
         setAddrPhone(res.phone || "");
       } catch (error) {
         if (!active) return;
         if (error instanceof ApiError && error.status === 404) {
-          setName(user.name);
-          setAddrRecipient(user.name);
+          setName(userName);
+          setAddrRecipient(userName);
         } else {
           showToast(
             error instanceof ApiError
@@ -95,7 +98,7 @@ export default function ProfilePage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [user, authLoading, showToast, loadAddresses]);
+  }, [userId, authLoading, loadAddresses]);
 
   const loading = authLoading || (Boolean(user) && !fetched);
 

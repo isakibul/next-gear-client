@@ -100,73 +100,91 @@ function HomePageContent() {
     void fetchCatalogSnapshot();
   }, [fetchCategories, fetchCatalogSnapshot]);
 
-  const loadProducts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const isDefaultUnfilteredFirstPage =
-        page === 1 &&
-        sort === "newest" &&
-        !search.trim() &&
-        !activeCategory &&
-        !activeBrand &&
-        !minPrice.trim() &&
-        !maxPrice.trim() &&
-        !inStockOnly;
+  const loadProducts = useCallback(
+    async (isActive: () => boolean) => {
+      setLoading(true);
+      try {
+        const hasServerFilters = Boolean(
+          search.trim() ||
+            activeCategory ||
+            activeBrand ||
+            minPrice.trim() ||
+            maxPrice.trim() ||
+            inStockOnly,
+        );
 
-      if (isDefaultUnfilteredFirstPage) {
-        const snapshot = await fetchCatalogSnapshot();
-        setProducts(snapshot.slice(0, 12));
-        setMeta({
-          page: 1,
-          limit: 12,
-          total: snapshot.length,
-          totalPages: Math.max(1, Math.ceil(snapshot.length / 12)),
+        if (page === 1 && sort === "newest" && !hasServerFilters) {
+          const snapshot = await fetchCatalogSnapshot();
+          if (!isActive()) return;
+          const pool = dealsOnly
+            ? snapshot.filter(
+                (p) =>
+                  p.compareAtPrice && Number(p.compareAtPrice) > Number(p.price),
+              )
+            : snapshot;
+          setProducts(pool.slice(0, 12));
+          setMeta({
+            page: 1,
+            limit: 12,
+            total: pool.length,
+            totalPages: Math.max(1, Math.ceil(pool.length / 12)),
+          });
+          return;
+        }
+
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "12",
+          status: "PUBLISHED",
+          sort,
         });
-        return;
+        if (search.trim()) params.set("search", search.trim());
+        if (activeCategory) params.set("category", activeCategory);
+        if (activeBrand) params.set("brand", activeBrand);
+        if (minPrice.trim()) params.set("minPrice", minPrice.trim());
+        if (maxPrice.trim()) params.set("maxPrice", maxPrice.trim());
+        if (inStockOnly) params.set("inStock", "true");
+
+        const res = await apiRequest<{ data: Product[]; meta?: PaginationMeta }>(
+          `/products?${params.toString()}`,
+        );
+        if (!isActive()) return;
+        setProducts(res.data || []);
+        setMeta(res.meta || null);
+      } catch (error) {
+        if (!isActive()) return;
+        showToast(
+          error instanceof ApiError ? error.message : "Failed to load products",
+          "error",
+        );
+      } finally {
+        if (isActive()) setLoading(false);
       }
-
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: "12",
-        status: "PUBLISHED",
-        sort,
-      });
-      if (search.trim()) params.set("search", search.trim());
-      if (activeCategory) params.set("category", activeCategory);
-      if (activeBrand) params.set("brand", activeBrand);
-      if (minPrice.trim()) params.set("minPrice", minPrice.trim());
-      if (maxPrice.trim()) params.set("maxPrice", maxPrice.trim());
-      if (inStockOnly) params.set("inStock", "true");
-
-      const res = await apiRequest<{ data: Product[]; meta?: PaginationMeta }>(
-        `/products?${params.toString()}`,
-      );
-      setProducts(res.data || []);
-      setMeta(res.meta || null);
-    } catch (error) {
-      showToast(
-        error instanceof ApiError ? error.message : "Failed to load products",
-        "error",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    page,
-    search,
-    activeCategory,
-    activeBrand,
-    minPrice,
-    maxPrice,
-    inStockOnly,
-    sort,
-    fetchCatalogSnapshot,
-  ]);
+    },
+    [
+      page,
+      search,
+      activeCategory,
+      activeBrand,
+      minPrice,
+      maxPrice,
+      inStockOnly,
+      dealsOnly,
+      sort,
+      fetchCatalogSnapshot,
+    ],
+  );
 
   useEffect(() => {
-    const timer = setTimeout(() => void loadProducts(), 0);
-    return () => clearTimeout(timer);
-  }, [loadProducts]);
+    let active = true;
+    const delay =
+      search.trim() || minPrice.trim() || maxPrice.trim() ? 250 : 0;
+    const timer = setTimeout(() => void loadProducts(() => active), delay);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [loadProducts, search, minPrice, maxPrice]);
 
   const displayedProducts = useMemo(() => {
     if (!dealsOnly) return products;
