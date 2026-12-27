@@ -270,34 +270,48 @@ export const startOrbiRecording = async (opts: {
   };
 };
 
+let activeAudio: HTMLAudioElement | null = null;
+let activeAudioUrl: string | null = null;
+let speechAbortController: AbortController | null = null;
+
 export const stopOrbiSpeech = () => {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // ignore
+  if (speechAbortController) {
+    speechAbortController.abort();
+    speechAbortController = null;
+  }
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio.src = "";
+    activeAudio = null;
+  }
+  if (activeAudioUrl) {
+    URL.revokeObjectURL(activeAudioUrl);
+    activeAudioUrl = null;
+  }
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
   }
 };
 
-export const speakOrbiReply = (
-  text: string,
+const fallbackBrowserSpeak = (
+  cleaned: string,
   lang: OrbiVoiceLang,
   onStart?: () => void,
   onEnd?: () => void,
 ) => {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  const cleaned = text
-    .replace(/[*_`#]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!cleaned) return;
-
-  stopOrbiSpeech();
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    onEnd?.();
+    return;
+  }
 
   const utterance = new SpeechSynthesisUtterance(cleaned);
   utterance.lang = lang;
   utterance.rate = 1.03;
-  utterance.pitch = 1.0;
+  utterance.pitch = 1.1;
 
   const voices = window.speechSynthesis.getVoices();
   if (voices.length > 0) {
@@ -306,7 +320,7 @@ export const speakOrbiReply = (
       voices.find(
         (v) =>
           v.lang.toLowerCase().startsWith(prefix) &&
-          /google|natural|samantha|aria|jenny/i.test(v.name),
+          /female|samantha|aria|jenny|zira|google us english/i.test(v.name),
       ) || voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
     if (preferred) {
       utterance.voice = preferred;
@@ -322,4 +336,76 @@ export const speakOrbiReply = (
   } catch {
     onEnd?.();
   }
+};
+
+export const speakOrbiReply = (
+  text: string,
+  lang: OrbiVoiceLang,
+  onStart?: () => void,
+  onEnd?: () => void,
+) => {
+  if (typeof window === "undefined") return;
+  const cleaned = text
+    .replace(/[*_`#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return;
+
+  stopOrbiSpeech();
+
+  const controller = new AbortController();
+  speechAbortController = controller;
+
+  void (async () => {
+    try {
+      const res = await fetch(`${API_URL}/assistant/speak`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: cleaned, lang }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        throw new Error(`TTS failed (${res.status})`);
+      }
+
+      const blob = await res.blob();
+      if (controller.signal.aborted || blob.size < 100) {
+        return;
+      }
+
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      activeAudio = audio;
+      activeAudioUrl = url;
+
+      audio.onplay = () => onStart?.();
+      audio.onended = () => {
+        if (activeAudio === audio) {
+          activeAudio = null;
+        }
+        if (activeAudioUrl === url) {
+          URL.revokeObjectURL(url);
+          activeAudioUrl = null;
+        }
+        onEnd?.();
+      };
+      audio.onerror = () => {
+        if (activeAudio === audio) {
+          activeAudio = null;
+        }
+        if (activeAudioUrl === url) {
+          URL.revokeObjectURL(url);
+          activeAudioUrl = null;
+        }
+        onEnd?.();
+      };
+
+      await audio.play();
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if (err instanceof Error && err.name === "AbortError") return;
+      fallbackBrowserSpeak(cleaned, lang, onStart, onEnd);
+    }
+  })();
 };
