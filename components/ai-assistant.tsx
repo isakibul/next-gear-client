@@ -8,10 +8,24 @@ import {
   SendIcon,
   SparklesIcon,
   TrashIcon,
+  Volume2Icon,
+  VolumeXIcon,
   XIcon,
 } from "@/components/icons";
 import { Badge, btnPrimaryCls, btnSecondaryCls } from "@/components/ui";
+import {
+  clearPendingGreetingTone,
+  isOrbiMuted,
+  playOrbiGreetingTone,
+  playOrbiMessageTone,
+  setOrbiMuted,
+  startOrbiTypingSound,
+  stopOrbiTypingSound,
+  unlockOrbiAudio,
+} from "@/lib/orbi-sound";
 import { useAssistantStore } from "@/store/assistant-store";
+
+const GREETED_SESSION_KEY = "velocity-orbi-greeted";
 
 const QUICK_COMMANDS = [
   "What's on sale?",
@@ -37,7 +51,91 @@ export function AiAssistant() {
 
   const [input, setInput] = useState("");
   const [showBubble, setShowBubble] = useState(true);
+  const [showGreeting, setShowGreeting] = useState(false);
+  const [muted, setMuted] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastPlayedMsgIdRef = useRef<string | null>(
+    messages[messages.length - 1]?.id ?? null,
+  );
+
+  // Initialize mute state & audio unlock listener on mount
+  useEffect(() => {
+    setMuted(isOrbiMuted());
+    unlockOrbiAudio();
+    return () => {
+      stopOrbiTypingSound();
+    };
+  }, []);
+
+  // Proactive first-visit greeting after 2.5 seconds (once per browser session)
+  useEffect(() => {
+    if (open) {
+      setShowGreeting(false);
+      clearPendingGreetingTone();
+      return;
+    }
+
+    try {
+      if (window.sessionStorage.getItem(GREETED_SESSION_KEY) === "1") {
+        return;
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const timer = setTimeout(() => {
+      try {
+        window.sessionStorage.setItem(GREETED_SESSION_KEY, "1");
+      } catch {
+        // ignore storage errors
+      }
+      setShowGreeting(true);
+      playOrbiGreetingTone();
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, [open]);
+
+  // Typing sound while Orbi is thinking
+  useEffect(() => {
+    if (thinking && !muted) {
+      startOrbiTypingSound();
+    } else {
+      stopOrbiTypingSound();
+    }
+    return () => {
+      stopOrbiTypingSound();
+    };
+  }, [thinking, muted]);
+
+  // Message notification chime when Orbi sends a new reply
+  useEffect(() => {
+    const latest = messages[messages.length - 1];
+    if (!latest || latest.id === lastPlayedMsgIdRef.current) return;
+    lastPlayedMsgIdRef.current = latest.id;
+
+    if (latest.role === "assistant" && !muted) {
+      playOrbiMessageTone();
+    }
+  }, [messages, muted]);
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setOrbiMuted(next);
+  };
+
+  const dismissGreeting = () => {
+    setShowGreeting(false);
+    clearPendingGreetingTone();
+  };
+
+  const handleOpenFromGreeting = () => {
+    setShowGreeting(false);
+    clearPendingGreetingTone();
+    openDock();
+    setShowBubble(true);
+  };
 
   const handleDispatch = useCallback(
     async (text: string, opts?: { confirmOrder?: boolean }) => {
@@ -89,18 +187,58 @@ export function AiAssistant() {
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => {
-          openDock();
-          setShowBubble(true);
-        }}
-        aria-label="Open Orbi Assistant"
-        className="fixed bottom-5 right-5 z-40 group inline-flex items-center gap-2 rounded-full bg-accent px-4 py-3 text-sm font-semibold capitalize text-accent-fg shadow-xl shadow-accent/30 ring-1 ring-white/15 hover:bg-accent-hover hover:scale-[1.03] active:scale-[0.98] transition-all cursor-pointer print:hidden"
-      >
-        <SparklesIcon className="h-4 w-4" />
-        <span className="hidden sm:inline">Ask Orbi</span>
-      </button>
+      <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2.5 print:hidden">
+        {showGreeting && (
+          <div className="w-[calc(100vw-2.5rem)] max-w-[310px] rounded-2xl border border-brand/25 bg-surface-solid/95 backdrop-blur-xl p-3.5 shadow-2xl animate-fade-up">
+            <div className="flex items-start justify-between gap-2.5">
+              <button
+                type="button"
+                onClick={handleOpenFromGreeting}
+                className="flex-1 text-left space-y-1 cursor-pointer group"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-fg">
+                    <SparklesIcon className="h-3 w-3" />
+                  </span>
+                  <span className="text-xs font-semibold text-text">Orbi</span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                </div>
+                <p className="text-xs leading-relaxed text-text-muted group-hover:text-text transition-colors">
+                  Hey, I&apos;m <strong className="text-text">Orbi</strong> — your
+                  Velocity shopping concierge. Tell me what you&apos;re looking
+                  for and I&apos;ll handle the rest!
+                </p>
+                <span className="inline-block text-[11px] font-medium text-accent-text">
+                  Tap to chat →
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={dismissGreeting}
+                aria-label="Dismiss Orbi greeting"
+                className="rounded-md p-1 text-text-subtle hover:bg-surface-hover hover:text-text transition-colors cursor-pointer shrink-0"
+              >
+                <XIcon className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={handleOpenFromGreeting}
+          aria-label="Open Orbi Assistant"
+          className="relative group inline-flex items-center gap-2 rounded-full bg-accent px-4 py-3 text-sm font-semibold capitalize text-accent-fg shadow-xl shadow-accent/30 ring-1 ring-white/15 hover:bg-accent-hover hover:scale-[1.03] active:scale-[0.98] transition-all cursor-pointer"
+        >
+          {showGreeting && (
+            <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white ring-2 ring-surface-solid shadow-sm">
+              1
+            </span>
+          )}
+          <SparklesIcon className="h-4 w-4" />
+          <span className="hidden sm:inline">Ask Orbi</span>
+        </button>
+      </div>
     );
   }
 
@@ -179,7 +317,7 @@ export function AiAssistant() {
 
                 {thinking ? (
                   <div className="flex items-center gap-1.5 text-xs text-text-muted">
-                    <span>Checking catalog</span>
+                    <span>Orbi is typing</span>
                     <span className="h-1.5 w-1.5 rounded-full bg-accent animate-bounce" />
                     <span
                       className="h-1.5 w-1.5 rounded-full bg-accent animate-bounce"
@@ -220,6 +358,19 @@ export function AiAssistant() {
               </div>
 
               <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  aria-label={muted ? "Unmute Orbi sounds" : "Mute Orbi sounds"}
+                  title={muted ? "Unmute sounds" : "Mute sounds"}
+                  className="rounded-md p-1 text-text-subtle hover:bg-surface-hover hover:text-text cursor-pointer"
+                >
+                  {muted ? (
+                    <VolumeXIcon className="h-3.5 w-3.5" />
+                  ) : (
+                    <Volume2Icon className="h-3.5 w-3.5" />
+                  )}
+                </button>
                 {!isInitialState && (
                   <button
                     type="button"
