@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircleIcon,
+  MicIcon,
   SendIcon,
   SparklesIcon,
+  SquareIcon,
   TrashIcon,
   Volume2Icon,
   VolumeXIcon,
@@ -23,6 +25,19 @@ import {
   stopOrbiTypingSound,
   unlockOrbiAudio,
 } from "@/lib/orbi-sound";
+import {
+  type DictationHandle,
+  type OrbiVoiceLang,
+  getOrbiVoiceLang,
+  isOrbiTtsEnabled,
+  isSpeechRecognitionSupported,
+  setOrbiTtsEnabled,
+  setOrbiVoiceLang,
+  speakOrbiReply,
+  startOrbiDictation,
+  stopOrbiSpeech,
+} from "@/lib/orbi-voice";
+import { showToast } from "@/lib/toast";
 import { useAssistantStore } from "@/store/assistant-store";
 
 const GREETED_SESSION_KEY = "velocity-orbi-greeted";
@@ -53,17 +68,28 @@ export function AiAssistant() {
   const [showBubble, setShowBubble] = useState(true);
   const [showGreeting, setShowGreeting] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [ttsEnabled, setTtsEnabled] = useState(true);
+  const [voiceLang, setVoiceLang] = useState<OrbiVoiceLang>("en-US");
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [speechSupported, setSpeechSupported] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dictationRef = useRef<DictationHandle | null>(null);
   const lastPlayedMsgIdRef = useRef<string | null>(
     messages[messages.length - 1]?.id ?? null,
   );
 
-  // Initialize mute state & audio unlock listener on mount
+  // Initialize audio/voice preferences & audio unlock listener on mount
   useEffect(() => {
     setMuted(isOrbiMuted());
+    setTtsEnabled(isOrbiTtsEnabled());
+    setVoiceLang(getOrbiVoiceLang());
+    setSpeechSupported(isSpeechRecognitionSupported());
     unlockOrbiAudio();
     return () => {
       stopOrbiTypingSound();
+      stopOrbiSpeech();
+      dictationRef.current?.abort();
     };
   }, []);
 
@@ -108,21 +134,104 @@ export function AiAssistant() {
     };
   }, [thinking, muted]);
 
-  // Message notification chime when Orbi sends a new reply
+  // Message notification chime + optional TTS when Orbi sends a new reply
   useEffect(() => {
     const latest = messages[messages.length - 1];
     if (!latest || latest.id === lastPlayedMsgIdRef.current) return;
     lastPlayedMsgIdRef.current = latest.id;
 
-    if (latest.role === "assistant" && !muted) {
-      playOrbiMessageTone();
+    if (latest.role === "assistant" && latest.id !== "welcome") {
+      if (!muted) {
+        playOrbiMessageTone();
+      }
+      if (ttsEnabled && !muted) {
+        speakOrbiReply(
+          latest.content,
+          voiceLang,
+          () => setSpeaking(true),
+          () => setSpeaking(false),
+        );
+      }
     }
-  }, [messages, muted]);
+  }, [messages, muted, ttsEnabled, voiceLang]);
 
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
     setOrbiMuted(next);
+    if (next) {
+      stopOrbiSpeech();
+      setSpeaking(false);
+    }
+  };
+
+  const toggleTts = () => {
+    const next = !ttsEnabled;
+    setTtsEnabled(next);
+    setOrbiTtsEnabled(next);
+    if (!next) {
+      setSpeaking(false);
+    }
+  };
+
+  const toggleVoiceLang = () => {
+    const next: OrbiVoiceLang = voiceLang === "en-US" ? "bn-BD" : "en-US";
+    setVoiceLang(next);
+    setOrbiVoiceLang(next);
+  };
+
+  const handleStopSpeaking = () => {
+    stopOrbiSpeech();
+    setSpeaking(false);
+  };
+
+  const handleToggleMic = () => {
+    if (thinking) return;
+
+    if (listening) {
+      dictationRef.current?.stop();
+      dictationRef.current = null;
+      setListening(false);
+      return;
+    }
+
+    if (!speechSupported) {
+      showToast(
+        "Voice dictation is supported in Chrome, Edge, and Brave.",
+        "info",
+      );
+      return;
+    }
+
+    stopOrbiSpeech();
+    setSpeaking(false);
+    setShowBubble(true);
+    setInput("");
+    setListening(true);
+
+    const handle = startOrbiDictation({
+      lang: voiceLang,
+      onTranscript: (text) => {
+        setInput(text);
+      },
+      onComplete: (finalText) => {
+        setInput("");
+        void handleDispatch(finalText);
+      },
+      onError: (msg) => {
+        showToast(msg, "info");
+      },
+      onEnd: () => {
+        dictationRef.current = null;
+        setListening(false);
+      },
+    });
+
+    if (!handle) {
+      setListening(false);
+      return;
+    }
+    dictationRef.current = handle;
   };
 
   const dismissGreeting = () => {
@@ -139,6 +248,8 @@ export function AiAssistant() {
 
   const handleDispatch = useCallback(
     async (text: string, opts?: { confirmOrder?: boolean }) => {
+      stopOrbiSpeech();
+      setSpeaking(false);
       setShowBubble(true);
       const res = await sendMessage(text, opts);
       if (!res) return;
@@ -358,6 +469,32 @@ export function AiAssistant() {
               </div>
 
               <div className="flex items-center gap-0.5 shrink-0">
+                {speaking && (
+                  <button
+                    type="button"
+                    onClick={handleStopSpeaking}
+                    aria-label="Stop Orbi speaking"
+                    title="Stop speaking"
+                    className="rounded-md px-1.5 py-0.5 text-[10px] font-medium text-accent-text hover:bg-surface-hover cursor-pointer"
+                  >
+                    Stop
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={toggleTts}
+                  aria-label={
+                    ttsEnabled ? "Disable Orbi voice replies" : "Enable Orbi voice replies"
+                  }
+                  title={ttsEnabled ? "Voice replies: On" : "Voice replies: Off"}
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                    ttsEnabled && !muted
+                      ? "bg-accent/15 text-accent-text"
+                      : "text-text-subtle hover:bg-surface-hover hover:text-text"
+                  }`}
+                >
+                  TTS
+                </button>
                 <button
                   type="button"
                   onClick={toggleMute}
@@ -410,14 +547,41 @@ export function AiAssistant() {
           </div>
         )}
 
-        {/* Main Floating Bottom-Right Text Input Pill */}
+        {/* Main Floating Bottom-Right Text + Voice Dictation Pill */}
         <form
           onSubmit={handleFormSubmit}
-          className="flex items-center gap-2 rounded-full border border-border-strong bg-surface-solid/95 backdrop-blur-xl px-2.5 py-1.5 shadow-2xl ring-1 ring-brand/15"
+          className={`flex items-center gap-1.5 rounded-full border bg-surface-solid/95 backdrop-blur-xl px-2 py-1.5 shadow-2xl ring-1 transition-colors ${
+            listening
+              ? "border-rose-500/60 ring-rose-500/20"
+              : "border-border-strong ring-brand/15"
+          }`}
         >
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg">
-            <SparklesIcon className="h-4 w-4" />
-          </span>
+          <button
+            type="button"
+            onClick={handleToggleMic}
+            disabled={thinking}
+            aria-label={
+              listening ? "Stop voice dictation" : "Start voice dictation"
+            }
+            title={
+              !speechSupported
+                ? "Voice dictation requires Chrome, Edge, or Brave"
+                : listening
+                  ? "Listening… click to stop"
+                  : `Dictate (${voiceLang === "bn-BD" ? "Bangla" : "English"})`
+            }
+            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all cursor-pointer disabled:opacity-40 ${
+              listening
+                ? "bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/40"
+                : "bg-accent text-accent-fg hover:bg-accent-hover"
+            }`}
+          >
+            {listening ? (
+              <SquareIcon className="h-3 w-3" />
+            ) : (
+              <MicIcon className="h-4 w-4" />
+            )}
+          </button>
 
           <input
             ref={inputRef}
@@ -425,14 +589,32 @@ export function AiAssistant() {
             value={input}
             onFocus={() => setShowBubble(true)}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask Orbi to search, add, or order..."
+            placeholder={
+              listening
+                ? "Listening… speak now"
+                : "Ask Orbi or tap mic to speak..."
+            }
             className="flex-1 min-w-0 bg-transparent px-1 py-1 text-xs text-text placeholder:text-text-subtle focus:outline-none"
           />
 
           <div className="flex items-center gap-1 shrink-0">
             <button
+              type="button"
+              onClick={toggleVoiceLang}
+              disabled={listening}
+              aria-label="Switch dictation language"
+              title={
+                voiceLang === "en-US"
+                  ? "Dictation language: English (click for Bangla)"
+                  : "Dictation language: Bangla (click for English)"
+              }
+              className="rounded-full border border-border px-2 py-1 text-[10px] font-semibold text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-40 transition-colors cursor-pointer"
+            >
+              {voiceLang === "bn-BD" ? "BN" : "EN"}
+            </button>
+            <button
               type="submit"
-              disabled={!input.trim() || thinking}
+              disabled={!input.trim() || thinking || listening}
               aria-label="Send message"
               className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-fg hover:bg-accent-hover disabled:opacity-40 transition-colors cursor-pointer"
             >
@@ -440,7 +622,13 @@ export function AiAssistant() {
             </button>
             <button
               type="button"
-              onClick={closeDock}
+              onClick={() => {
+                dictationRef.current?.abort();
+                setListening(false);
+                stopOrbiSpeech();
+                setSpeaking(false);
+                closeDock();
+              }}
               aria-label="Close Orbi"
               title="Close (Esc)"
               className="rounded-full p-1 text-text-muted hover:bg-surface-hover hover:text-text transition-colors cursor-pointer"
