@@ -1,52 +1,17 @@
 const TTS_PREF_KEY = "velocity-orbi-tts";
 const LANG_PREF_KEY = "velocity-orbi-lang";
 
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081/api";
+
+const MAX_RECORDING_MS = 25_000;
+
 export type OrbiVoiceLang = "en-US" | "bn-BD";
 
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-}
-
-interface SpeechRecognitionResultLike {
-  isFinal: boolean;
-  0: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike {
-  resultIndex: number;
-  results: ArrayLike<SpeechRecognitionResultLike>;
-}
-
-interface SpeechRecognitionErrorEventLike {
-  error: string;
-}
-
-interface SpeechRecognitionInstance {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((e: SpeechRecognitionErrorEventLike) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
-
-const getSpeechRecognitionCtor = (): SpeechRecognitionConstructor | null => {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionConstructor;
-    webkitSpeechRecognition?: SpeechRecognitionConstructor;
-  };
-  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-};
-
-export const isSpeechRecognitionSupported = (): boolean =>
-  Boolean(getSpeechRecognitionCtor());
+export const isVoiceRecordingSupported = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof navigator.mediaDevices?.getUserMedia === "function" &&
+  typeof MediaRecorder !== "undefined";
 
 export const getOrbiVoiceLang = (): OrbiVoiceLang => {
   if (typeof window === "undefined") return "en-US";
@@ -94,98 +59,212 @@ export type DictationHandle = {
   abort: () => void;
 };
 
-export const startOrbiDictation = (opts: {
+const pickSupportedMimeType = (): string => {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/ogg;codecs=opus",
+    "audio/webm",
+    "audio/ogg",
+    "audio/mp4",
+  ];
+  for (const mime of candidates) {
+    if (MediaRecorder.isTypeSupported(mime)) {
+      return mime;
+    }
+  }
+  return "";
+};
+
+export const startOrbiRecording = async (opts: {
   lang: OrbiVoiceLang;
-  onTranscript: (text: string, isFinal: boolean) => void;
+  onLevel: (level: number) => void;
+  onTranscribing: () => void;
   onComplete: (finalText: string) => void;
   onError: (message: string) => void;
   onEnd: () => void;
-}): DictationHandle | null => {
-  const Ctor = getSpeechRecognitionCtor();
-  if (!Ctor) {
-    opts.onError(
-      "Voice dictation is supported in Chrome, Edge, and Brave.",
-    );
+}): Promise<DictationHandle | null> => {
+  if (!isVoiceRecordingSupported()) {
+    opts.onError("Microphone recording is not supported in this browser.");
+    opts.onEnd();
     return null;
   }
 
-  const recognition = new Ctor();
-  recognition.lang = opts.lang;
-  recognition.continuous = false;
-  recognition.interimResults = true;
-  recognition.maxAlternatives = 1;
-
-  let finalized = "";
-  let latestInterim = "";
-  let aborted = false;
-  let hadError = false;
-
-  recognition.onresult = (event) => {
-    let interim = "";
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      const res = event.results[i];
-      const text = res[0]?.transcript || "";
-      if (res.isFinal) {
-        finalized += text;
-      } else {
-        interim += text;
-      }
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  } catch (err) {
+    const name = err instanceof Error ? err.name : "";
+    if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+      opts.onError(
+        "Microphone permission denied. Please allow mic access in your browser.",
+      );
+    } else if (name === "NotFoundError") {
+      opts.onError("No microphone found. Check your audio input device.");
+    } else {
+      opts.onError("Could not access microphone. Please try again.");
     }
-    latestInterim = interim;
-    const combined = `${finalized}${interim}`.trim();
-    if (combined) {
-      opts.onTranscript(combined, !interim && Boolean(finalized.trim()));
+    opts.onEnd();
+    return null;
+  }
+
+  // Live audio level meter so user can see mic input in real time
+  let meterCtx: AudioContext | null = null;
+  let rafId: number | null = null;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (AudioCtx) {
+      meterCtx = new AudioCtx();
+      const source = meterCtx.createMediaStreamSource(stream);
+      const analyser = meterCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const buffer = new Uint8Array(analyser.frequencyBinCount);
+
+      const tick = () => {
+        analyser.getByteTimeDomainData(buffer);
+        let sumSq = 0;
+        for (let i = 0; i < buffer.length; i++) {
+          const norm = (buffer[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / buffer.length);
+        // Scale to 0..1 with gentle sensitivity boost
+        opts.onLevel(Math.min(1, rms * 5));
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    }
+  } catch {
+    // Non-fatal: continue recording without meter
+  }
+
+  const cleanupMedia = () => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    opts.onLevel(0);
+    stream.getTracks().forEach((t) => t.stop());
+    if (meterCtx) {
+      void meterCtx.close().catch(() => {});
+      meterCtx = null;
     }
   };
 
-  recognition.onerror = (event) => {
-    if (event.error === "aborted") {
-      aborted = true;
+  const mimeType = pickSupportedMimeType();
+  const chunks: Blob[] = [];
+  let aborted = false;
+  let maxTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const recorder = mimeType
+    ? new MediaRecorder(stream, { mimeType })
+    : new MediaRecorder(stream);
+
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) {
+      chunks.push(e.data);
+    }
+  };
+
+  recorder.onerror = () => {
+    if (maxTimer) clearTimeout(maxTimer);
+    cleanupMedia();
+    opts.onError("Recording failed. Please try again.");
+    opts.onEnd();
+  };
+
+  recorder.onstop = async () => {
+    if (maxTimer) clearTimeout(maxTimer);
+    cleanupMedia();
+
+    if (aborted) {
+      opts.onEnd();
       return;
     }
-    hadError = true;
-    const messages: Record<string, string> = {
-      "not-allowed":
-        "Microphone permission denied. Please allow mic access in your browser.",
-      "no-speech": "Didn't hear anything — tap the mic and try again.",
-      "audio-capture": "No microphone found. Check your audio input device.",
-      network: "Speech service needs an internet connection.",
-    };
-    opts.onError(
-      messages[event.error] || `Voice dictation error (${event.error})`,
-    );
-  };
 
-  recognition.onend = () => {
-    const finalText = (finalized || latestInterim).trim();
-    opts.onEnd();
-    if (!aborted && !hadError && finalText) {
-      opts.onComplete(finalText);
+    const finalMime = recorder.mimeType || mimeType || "audio/webm";
+    const blob = new Blob(chunks, { type: finalMime });
+    if (blob.size < 600) {
+      opts.onError("Recording was too short — tap the mic and speak again.");
+      opts.onEnd();
+      return;
+    }
+
+    opts.onTranscribing();
+
+    try {
+      const res = await fetch(`${API_URL}/assistant/transcribe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": finalMime,
+          "x-audio-lang": opts.lang,
+        },
+        body: blob,
+      });
+
+      const payload = (await res.json().catch(() => ({}))) as {
+        text?: string;
+        message?: string;
+      };
+
+      if (!res.ok) {
+        opts.onError(
+          payload.message || "Voice transcription failed. Please try again.",
+        );
+        return;
+      }
+
+      const text = (payload.text || "").trim();
+      if (!text) {
+        opts.onError("Didn't catch that — tap the mic and try again.");
+        return;
+      }
+
+      opts.onComplete(text);
+    } catch {
+      opts.onError("Could not reach transcription server. Please try again.");
+    } finally {
+      opts.onEnd();
     }
   };
 
   try {
-    recognition.start();
+    recorder.start(250);
   } catch {
-    opts.onError("Could not start microphone. Please try again.");
+    cleanupMedia();
+    opts.onError("Could not start microphone recording.");
     opts.onEnd();
     return null;
   }
 
+  maxTimer = setTimeout(() => {
+    if (recorder.state === "recording") {
+      recorder.stop();
+    }
+  }, MAX_RECORDING_MS);
+
   return {
     stop: () => {
-      try {
-        recognition.stop();
-      } catch {
-        // ignore
+      if (recorder.state === "recording") {
+        recorder.stop();
       }
     },
     abort: () => {
       aborted = true;
-      try {
-        recognition.abort();
-      } catch {
-        // ignore
+      if (recorder.state === "recording") {
+        recorder.stop();
+      } else {
+        cleanupMedia();
       }
     },
   };

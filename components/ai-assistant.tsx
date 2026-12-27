@@ -30,11 +30,11 @@ import {
   type OrbiVoiceLang,
   getOrbiVoiceLang,
   isOrbiTtsEnabled,
-  isSpeechRecognitionSupported,
+  isVoiceRecordingSupported,
   setOrbiTtsEnabled,
   setOrbiVoiceLang,
   speakOrbiReply,
-  startOrbiDictation,
+  startOrbiRecording,
   stopOrbiSpeech,
 } from "@/lib/orbi-voice";
 import { showToast } from "@/lib/toast";
@@ -71,6 +71,8 @@ export function AiAssistant() {
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [voiceLang, setVoiceLang] = useState<OrbiVoiceLang>("en-US");
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const [speaking, setSpeaking] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -84,7 +86,7 @@ export function AiAssistant() {
     setMuted(isOrbiMuted());
     setTtsEnabled(isOrbiTtsEnabled());
     setVoiceLang(getOrbiVoiceLang());
-    setSpeechSupported(isSpeechRecognitionSupported());
+    setSpeechSupported(isVoiceRecordingSupported());
     unlockOrbiAudio();
     return () => {
       stopOrbiTypingSound();
@@ -185,8 +187,8 @@ export function AiAssistant() {
     setSpeaking(false);
   };
 
-  const handleToggleMic = () => {
-    if (thinking) return;
+  const handleToggleMic = async () => {
+    if (thinking || transcribing) return;
 
     if (listening) {
       dictationRef.current?.stop();
@@ -197,7 +199,7 @@ export function AiAssistant() {
 
     if (!speechSupported) {
       showToast(
-        "Voice dictation is supported in Chrome, Edge, and Brave.",
+        "Microphone recording is not supported in this browser.",
         "info",
       );
       return;
@@ -206,13 +208,14 @@ export function AiAssistant() {
     stopOrbiSpeech();
     setSpeaking(false);
     setShowBubble(true);
-    setInput("");
     setListening(true);
 
-    const handle = startOrbiDictation({
+    const handle = await startOrbiRecording({
       lang: voiceLang,
-      onTranscript: (text) => {
-        setInput(text);
+      onLevel: (level) => setMicLevel(level),
+      onTranscribing: () => {
+        setListening(false);
+        setTranscribing(true);
       },
       onComplete: (finalText) => {
         setInput("");
@@ -224,6 +227,8 @@ export function AiAssistant() {
       onEnd: () => {
         dictationRef.current = null;
         setListening(false);
+        setTranscribing(false);
+        setMicLevel(0);
       },
     });
 
@@ -558,17 +563,19 @@ export function AiAssistant() {
         >
           <button
             type="button"
-            onClick={handleToggleMic}
-            disabled={thinking}
+            onClick={() => void handleToggleMic()}
+            disabled={thinking || transcribing}
             aria-label={
-              listening ? "Stop voice dictation" : "Start voice dictation"
+              listening ? "Stop recording and send" : "Start voice dictation"
             }
             title={
               !speechSupported
-                ? "Voice dictation requires Chrome, Edge, or Brave"
+                ? "Microphone recording is not supported"
                 : listening
-                  ? "Listening… click to stop"
-                  : `Dictate (${voiceLang === "bn-BD" ? "Bangla" : "English"})`
+                  ? "Recording… tap to stop & send"
+                  : transcribing
+                    ? "Transcribing…"
+                    : `Tap to speak (${voiceLang === "bn-BD" ? "Bangla" : "English"})`
             }
             className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all cursor-pointer disabled:opacity-40 ${
               listening
@@ -583,25 +590,48 @@ export function AiAssistant() {
             )}
           </button>
 
-          <input
-            ref={inputRef}
-            type="text"
-            value={input}
-            onFocus={() => setShowBubble(true)}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={
-              listening
-                ? "Listening… speak now"
-                : "Ask Orbi or tap mic to speak..."
-            }
-            className="flex-1 min-w-0 bg-transparent px-1 py-1 text-xs text-text placeholder:text-text-subtle focus:outline-none"
-          />
+          {listening ? (
+            <div className="flex flex-1 min-w-0 items-center gap-2 px-1.5 py-1">
+              <div className="flex items-end gap-0.5 h-4 shrink-0" aria-hidden="true">
+                {[0.5, 0.85, 1, 0.7, 0.45].map((scale, idx) => {
+                  const h = Math.max(
+                    3,
+                    Math.round(3 + micLevel * 13 * scale),
+                  );
+                  return (
+                    <span
+                      key={idx}
+                      className="w-0.5 rounded-full bg-rose-500 transition-[height] duration-75"
+                      style={{ height: `${h}px` }}
+                    />
+                  );
+                })}
+              </div>
+              <span className="text-xs font-medium text-rose-500 truncate">
+                Recording… tap stop to send
+              </span>
+            </div>
+          ) : transcribing ? (
+            <div className="flex flex-1 min-w-0 items-center gap-1.5 px-1.5 py-1 text-xs text-text-muted">
+              <span>Transcribing…</span>
+            </div>
+          ) : (
+            <input
+              ref={inputRef}
+              type="text"
+              value={input}
+              onFocus={() => setShowBubble(true)}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask Orbi or tap mic to speak..."
+              className="flex-1 min-w-0 bg-transparent px-1 py-1 text-xs text-text placeholder:text-text-subtle focus:outline-none"
+            />
+          )}
 
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={toggleVoiceLang}
-              disabled={listening}
+              disabled={listening || transcribing}
               aria-label="Switch dictation language"
               title={
                 voiceLang === "en-US"
@@ -614,7 +644,7 @@ export function AiAssistant() {
             </button>
             <button
               type="submit"
-              disabled={!input.trim() || thinking || listening}
+              disabled={!input.trim() || thinking || listening || transcribing}
               aria-label="Send message"
               className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-fg hover:bg-accent-hover disabled:opacity-40 transition-colors cursor-pointer"
             >
