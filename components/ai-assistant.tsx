@@ -95,11 +95,11 @@ export function AiAssistant() {
           openDock();
           setShowBubble(true);
         }}
-        aria-label="Open Velocity AI Assistant"
+        aria-label="Open Milo Assistant"
         className="fixed bottom-5 right-5 z-40 group inline-flex items-center gap-2 rounded-full bg-accent px-4 py-3 text-sm font-semibold capitalize text-accent-fg shadow-xl shadow-accent/30 ring-1 ring-white/15 hover:bg-accent-hover hover:scale-[1.03] active:scale-[0.98] transition-all cursor-pointer print:hidden"
       >
         <SparklesIcon className="h-4 w-4" />
-        <span className="hidden sm:inline">Velocity AI</span>
+        <span className="hidden sm:inline">Ask Milo</span>
       </button>
     );
   }
@@ -274,7 +274,7 @@ export function AiAssistant() {
             value={input}
             onFocus={() => setShowBubble(true)}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask Velocity AI to search, add, or order..."
+            placeholder="Ask Milo to search, add, or order..."
             className="flex-1 min-w-0 bg-transparent px-1 py-1 text-xs text-text placeholder:text-text-subtle focus:outline-none"
           />
 
@@ -290,7 +290,7 @@ export function AiAssistant() {
             <button
               type="button"
               onClick={closeDock}
-              aria-label="Close Velocity AI"
+              aria-label="Close Milo"
               title="Close (Esc)"
               className="rounded-full p-1 text-text-muted hover:bg-surface-hover hover:text-text transition-colors cursor-pointer"
             >
