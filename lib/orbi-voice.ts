@@ -1,5 +1,5 @@
-const TTS_PREF_KEY = "velocity-orbi-tts";
-const LANG_PREF_KEY = "velocity-orbi-lang";
+const TTS_PREF_KEY = "nextgear-orbi-tts";
+const LANG_PREF_KEY = "nextgear-orbi-lang";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081/api";

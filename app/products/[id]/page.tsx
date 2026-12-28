@@ -17,7 +17,7 @@ export async function generateMetadata({
       next: { revalidate: 60 },
     });
     if (!res.ok) {
-      return { title: "Product | Velocity" };
+      return { title: "Product | NextGear" };
     }
     const product = (await res.json()) as {
       name: string;
@@ -25,9 +25,9 @@ export async function generateMetadata({
       imageUrl?: string | null;
       price: number;
     };
-    const title = `${product.name} — $${Number(product.price).toFixed(0)} | Velocity`;
+    const title = `${product.name} — $${Number(product.price).toFixed(0)} | NextGear`;
     const description =
-      product.description || `Shop ${product.name} at Velocity.`;
+      product.description || `Shop ${product.name} at NextGear.`;
     return {
       title,
       description,
@@ -38,7 +38,7 @@ export async function generateMetadata({
       },
     };
   } catch {
-    return { title: "Product | Velocity" };
+    return { title: "Product | NextGear" };
   }
 }
 

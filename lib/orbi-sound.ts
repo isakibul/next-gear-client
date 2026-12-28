@@ -1,4 +1,4 @@
-const MUTE_KEY = "velocity-orbi-muted";
+const MUTE_KEY = "nextgear-orbi-muted";
 
 let audioCtx: AudioContext | null = null;
 let typingTimer: ReturnType<typeof setTimeout> | null = null;

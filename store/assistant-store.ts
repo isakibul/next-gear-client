@@ -88,7 +88,7 @@ const WELCOME_MESSAGE: AssistantMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "Hi! I'm Orbi, your Velocity shopping assistant. Ask me to find desk gear, show deals, add items to your bag, or checkout for you.",
+    "Hi! I'm Orbi, your NextGear shopping assistant. Ask me to find desk gear, show deals, add items to your bag, or checkout for you.",
 };
 
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

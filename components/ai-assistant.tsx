@@ -40,7 +40,7 @@ import {
 import { showToast } from "@/lib/toast";
 import { useAssistantStore } from "@/store/assistant-store";
 
-const GREETED_SESSION_KEY = "velocity-orbi-greeted";
+const GREETED_SESSION_KEY = "nextgear-orbi-greeted";
 
 const QUICK_COMMANDS = [
   "What's on sale?",
@@ -321,7 +321,7 @@ export function AiAssistant() {
                 </div>
                 <p className="text-xs leading-relaxed text-text-muted group-hover:text-text transition-colors">
                   Hey, I&apos;m <strong className="text-text">Orbi</strong> — your
-                  Velocity shopping concierge. Tell me what you&apos;re looking
+                  NextGear shopping concierge. Tell me what you&apos;re looking
                   for and I&apos;ll handle the rest!
                 </p>
                 <span className="inline-block text-[11px] font-medium text-accent-text">

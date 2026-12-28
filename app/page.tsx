@@ -331,7 +331,7 @@ function HomePageContent() {
             <div className="relative w-full max-w-[380px] aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-surface-muted shadow-md">
               <Image
                 src="/hero-brand.jpg"
-                alt="Velocity curated workspace essentials"
+                alt="NextGear curated workspace essentials"
                 fill
                 priority
                 unoptimized
@@ -340,7 +340,7 @@ function HomePageContent() {
               <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/65 via-black/20 to-transparent" />
               <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between rounded-xl border border-white/15 bg-black/50 px-3.5 py-2 text-white backdrop-blur-md">
                 <div>
-                  <div className="text-xs font-semibold">Velocity Studio Series</div>
+                  <div className="text-xs font-semibold">NextGear Studio Series</div>
                   <div className="text-[10px] uppercase tracking-[0.12em] text-white/75">
                     Ready to ship · COD Available
                   </div>

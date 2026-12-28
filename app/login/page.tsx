@@ -4,7 +4,7 @@ import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { VelocityLogo } from "@/components/icons";
+import { NextGearLogo } from "@/components/icons";
 import { btnPrimaryCls, inputCls } from "@/components/ui";
 import { showToast } from "@/lib/toast";
 
@@ -62,9 +62,9 @@ export default function LoginPage() {
   return (
     <div className="mx-auto max-w-sm px-4 py-16 sm:px-6 space-y-6">
       <div className="flex flex-col items-center text-center">
-        <VelocityLogo className="h-11 mb-3" />
+        <NextGearLogo className="h-11 mb-3" />
         <h1 className="text-xl font-semibold tracking-tight text-text">
-          Sign in to Velocity
+          Sign in to NextGear
         </h1>
         <p className="mt-1 text-sm text-text-muted">
           Welcome back! Enter your details below.

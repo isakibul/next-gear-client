@@ -27,7 +27,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Velocity | Curated Workspace & Productivity Gear",
+  title: "NextGear | Curated Workspace & Productivity Gear",
   description:
     "Modern e-commerce storefront for curated workspace hardware, audio gear, and everyday essentials.",
 };
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
 const themeScript = `
 (function() {
   try {
-    var stored = localStorage.getItem('velocity-theme');
+    var stored = localStorage.getItem('nextgear-theme');
     var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     if (stored === 'dark' || (!stored && prefersDark)) {
       document.documentElement.classList.add('dark');
