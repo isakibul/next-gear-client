@@ -1,4 +1,4 @@
-const MUTE_KEY = "nextgear-orbi-muted";
+const MUTE_KEY = "nextgear-nexa-muted";
 
 let audioCtx: AudioContext | null = null;
 let typingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -19,7 +19,7 @@ const getAudioContext = (): AudioContext | null => {
   return audioCtx;
 };
 
-export const isOrbiMuted = (): boolean => {
+export const isNexaMuted = (): boolean => {
   if (typeof window === "undefined") return false;
   try {
     return window.localStorage.getItem(MUTE_KEY) === "1";
@@ -28,7 +28,7 @@ export const isOrbiMuted = (): boolean => {
   }
 };
 
-export const setOrbiMuted = (muted: boolean) => {
+export const setNexaMuted = (muted: boolean) => {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
@@ -36,7 +36,7 @@ export const setOrbiMuted = (muted: boolean) => {
     // ignore storage errors
   }
   if (muted) {
-    stopOrbiTypingSound();
+    stopNexaTypingSound();
     pendingGreetingTone = false;
   }
 };
@@ -74,7 +74,7 @@ const triggerGreetingChime = (ctx: AudioContext) => {
   playTone(ctx, 1174.66, 0.16, 0.3, 0.07, "triangle");
 };
 
-export const unlockOrbiAudio = () => {
+export const unlockNexaAudio = () => {
   if (typeof window === "undefined" || unlockBound) return;
   unlockBound = true;
 
@@ -83,12 +83,12 @@ export const unlockOrbiAudio = () => {
     if (!ctx) return;
     if (ctx.state === "suspended") {
       void ctx.resume().then(() => {
-        if (pendingGreetingTone && !isOrbiMuted()) {
+        if (pendingGreetingTone && !isNexaMuted()) {
           pendingGreetingTone = false;
           triggerGreetingChime(ctx);
         }
       });
-    } else if (pendingGreetingTone && !isOrbiMuted()) {
+    } else if (pendingGreetingTone && !isNexaMuted()) {
       pendingGreetingTone = false;
       triggerGreetingChime(ctx);
     }
@@ -106,8 +106,8 @@ export const clearPendingGreetingTone = () => {
  * Proactive first-visit greeting notification chime.
  * If browser autoplay blocks sound before the first gesture, queues once for unlock.
  */
-export const playOrbiGreetingTone = () => {
-  if (isOrbiMuted()) return;
+export const playNexaGreetingTone = () => {
+  if (isNexaMuted()) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -116,13 +116,13 @@ export const playOrbiGreetingTone = () => {
     void ctx
       .resume()
       .then(() => {
-        if (ctx.state === "running" && pendingGreetingTone && !isOrbiMuted()) {
+        if (ctx.state === "running" && pendingGreetingTone && !isNexaMuted()) {
           pendingGreetingTone = false;
           triggerGreetingChime(ctx);
         }
       })
       .catch(() => {
-        // Will play on first user interaction via unlockOrbiAudio
+        // Will play on first user interaction via unlockNexaAudio
       });
     return;
   }
@@ -131,10 +131,10 @@ export const playOrbiGreetingTone = () => {
 };
 
 /**
- * Crisp 2-note chime whenever Orbi sends a reply message.
+ * Crisp 2-note chime whenever Nexa sends a reply message.
  */
-export const playOrbiMessageTone = () => {
-  if (isOrbiMuted()) return;
+export const playNexaMessageTone = () => {
+  if (isNexaMuted()) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -152,7 +152,7 @@ export const playOrbiMessageTone = () => {
 };
 
 const playSingleKeyTick = () => {
-  if (isOrbiMuted()) return;
+  if (isNexaMuted()) return;
   const ctx = getAudioContext();
   if (!ctx || ctx.state !== "running") return;
 
@@ -184,10 +184,10 @@ const playSingleKeyTick = () => {
 };
 
 /**
- * Starts a soft rhythmic typing tick sound while Orbi is preparing a reply.
+ * Starts a soft rhythmic typing tick sound while Nexa is preparing a reply.
  */
-export const startOrbiTypingSound = () => {
-  if (isOrbiMuted() || typingActive) return;
+export const startNexaTypingSound = () => {
+  if (isNexaMuted() || typingActive) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -198,7 +198,7 @@ export const startOrbiTypingSound = () => {
   typingActive = true;
 
   const scheduleNext = () => {
-    if (!typingActive || isOrbiMuted()) return;
+    if (!typingActive || isNexaMuted()) return;
     playSingleKeyTick();
     // Slight natural cadence variation (95ms–165ms)
     const nextMs = 95 + Math.floor(Math.random() * 70);
@@ -208,7 +208,7 @@ export const startOrbiTypingSound = () => {
   typingTimer = setTimeout(scheduleNext, 120);
 };
 
-export const stopOrbiTypingSound = () => {
+export const stopNexaTypingSound = () => {
   typingActive = false;
   if (typingTimer) {
     clearTimeout(typingTimer);

@@ -1,19 +1,19 @@
-const TTS_PREF_KEY = "nextgear-orbi-tts";
-const LANG_PREF_KEY = "nextgear-orbi-lang";
+const TTS_PREF_KEY = "nextgear-nexa-tts";
+const LANG_PREF_KEY = "nextgear-nexa-lang";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081/api";
 
 const MAX_RECORDING_MS = 25_000;
 
-export type OrbiVoiceLang = "en-US" | "bn-BD";
+export type NexaVoiceLang = "en-US" | "bn-BD";
 
 export const isVoiceRecordingSupported = (): boolean =>
   typeof window !== "undefined" &&
   typeof navigator.mediaDevices?.getUserMedia === "function" &&
   typeof MediaRecorder !== "undefined";
 
-export const getOrbiVoiceLang = (): OrbiVoiceLang => {
+export const getNexaVoiceLang = (): NexaVoiceLang => {
   if (typeof window === "undefined") return "en-US";
   try {
     const saved = window.localStorage.getItem(LANG_PREF_KEY);
@@ -23,7 +23,7 @@ export const getOrbiVoiceLang = (): OrbiVoiceLang => {
   }
 };
 
-export const setOrbiVoiceLang = (lang: OrbiVoiceLang) => {
+export const setNexaVoiceLang = (lang: NexaVoiceLang) => {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(LANG_PREF_KEY, lang);
@@ -32,7 +32,7 @@ export const setOrbiVoiceLang = (lang: OrbiVoiceLang) => {
   }
 };
 
-export const isOrbiTtsEnabled = (): boolean => {
+export const isNexaTtsEnabled = (): boolean => {
   if (typeof window === "undefined") return true;
   try {
     const saved = window.localStorage.getItem(TTS_PREF_KEY);
@@ -42,7 +42,7 @@ export const isOrbiTtsEnabled = (): boolean => {
   }
 };
 
-export const setOrbiTtsEnabled = (enabled: boolean) => {
+export const setNexaTtsEnabled = (enabled: boolean) => {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(TTS_PREF_KEY, enabled ? "1" : "0");
@@ -50,7 +50,7 @@ export const setOrbiTtsEnabled = (enabled: boolean) => {
     // ignore
   }
   if (!enabled) {
-    stopOrbiSpeech();
+    stopNexaSpeech();
   }
 };
 
@@ -76,8 +76,8 @@ const pickSupportedMimeType = (): string => {
   return "";
 };
 
-export const startOrbiRecording = async (opts: {
-  lang: OrbiVoiceLang;
+export const startNexaRecording = async (opts: {
+  lang: NexaVoiceLang;
   onLevel: (level: number) => void;
   onTranscribing: () => void;
   onComplete: (finalText: string) => void;
@@ -274,7 +274,7 @@ let activeAudio: HTMLAudioElement | null = null;
 let activeAudioUrl: string | null = null;
 let speechAbortController: AbortController | null = null;
 
-export const stopOrbiSpeech = () => {
+export const stopNexaSpeech = () => {
   if (speechAbortController) {
     speechAbortController.abort();
     speechAbortController = null;
@@ -299,7 +299,7 @@ export const stopOrbiSpeech = () => {
 
 const fallbackBrowserSpeak = (
   cleaned: string,
-  lang: OrbiVoiceLang,
+  lang: NexaVoiceLang,
   onStart?: () => void,
   onEnd?: () => void,
 ) => {
@@ -338,9 +338,9 @@ const fallbackBrowserSpeak = (
   }
 };
 
-export const speakOrbiReply = (
+export const speakNexaReply = (
   text: string,
-  lang: OrbiVoiceLang,
+  lang: NexaVoiceLang,
   onStart?: () => void,
   onEnd?: () => void,
 ) => {
@@ -351,7 +351,7 @@ export const speakOrbiReply = (
     .trim();
   if (!cleaned) return;
 
-  stopOrbiSpeech();
+  stopNexaSpeech();
 
   const controller = new AbortController();
   speechAbortController = controller;

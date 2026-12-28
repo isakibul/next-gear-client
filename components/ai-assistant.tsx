@@ -17,30 +17,30 @@ import {
 import { Badge, btnPrimaryCls, btnSecondaryCls } from "@/components/ui";
 import {
   clearPendingGreetingTone,
-  isOrbiMuted,
-  playOrbiGreetingTone,
-  playOrbiMessageTone,
-  setOrbiMuted,
-  startOrbiTypingSound,
-  stopOrbiTypingSound,
-  unlockOrbiAudio,
-} from "@/lib/orbi-sound";
+  isNexaMuted,
+  playNexaGreetingTone,
+  playNexaMessageTone,
+  setNexaMuted,
+  startNexaTypingSound,
+  stopNexaTypingSound,
+  unlockNexaAudio,
+} from "@/lib/nexa-sound";
 import {
   type DictationHandle,
-  type OrbiVoiceLang,
-  getOrbiVoiceLang,
-  isOrbiTtsEnabled,
+  type NexaVoiceLang,
+  getNexaVoiceLang,
+  isNexaTtsEnabled,
   isVoiceRecordingSupported,
-  setOrbiTtsEnabled,
-  setOrbiVoiceLang,
-  speakOrbiReply,
-  startOrbiRecording,
-  stopOrbiSpeech,
-} from "@/lib/orbi-voice";
+  setNexaTtsEnabled,
+  setNexaVoiceLang,
+  speakNexaReply,
+  startNexaRecording,
+  stopNexaSpeech,
+} from "@/lib/nexa-voice";
 import { showToast } from "@/lib/toast";
 import { useAssistantStore } from "@/store/assistant-store";
 
-const GREETED_SESSION_KEY = "nextgear-orbi-greeted";
+const GREETED_SESSION_KEY = "nextgear-nexa-greeted";
 
 const QUICK_COMMANDS = [
   "What's on sale?",
@@ -69,7 +69,7 @@ export function AiAssistant() {
   const [showGreeting, setShowGreeting] = useState(false);
   const [muted, setMuted] = useState(false);
   const [ttsEnabled, setTtsEnabled] = useState(true);
-  const [voiceLang, setVoiceLang] = useState<OrbiVoiceLang>("en-US");
+  const [voiceLang, setVoiceLang] = useState<NexaVoiceLang>("en-US");
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
@@ -83,14 +83,14 @@ export function AiAssistant() {
 
   // Initialize audio/voice preferences & audio unlock listener on mount
   useEffect(() => {
-    setMuted(isOrbiMuted());
-    setTtsEnabled(isOrbiTtsEnabled());
-    setVoiceLang(getOrbiVoiceLang());
+    setMuted(isNexaMuted());
+    setTtsEnabled(isNexaTtsEnabled());
+    setVoiceLang(getNexaVoiceLang());
     setSpeechSupported(isVoiceRecordingSupported());
-    unlockOrbiAudio();
+    unlockNexaAudio();
     return () => {
-      stopOrbiTypingSound();
-      stopOrbiSpeech();
+      stopNexaTypingSound();
+      stopNexaSpeech();
       dictationRef.current?.abort();
     };
   }, []);
@@ -118,25 +118,25 @@ export function AiAssistant() {
         // ignore storage errors
       }
       setShowGreeting(true);
-      playOrbiGreetingTone();
+      playNexaGreetingTone();
     }, 2500);
 
     return () => clearTimeout(timer);
   }, [open]);
 
-  // Typing sound while Orbi is thinking
+  // Typing sound while Nexa is thinking
   useEffect(() => {
     if (thinking && !muted) {
-      startOrbiTypingSound();
+      startNexaTypingSound();
     } else {
-      stopOrbiTypingSound();
+      stopNexaTypingSound();
     }
     return () => {
-      stopOrbiTypingSound();
+      stopNexaTypingSound();
     };
   }, [thinking, muted]);
 
-  // Message notification chime + optional TTS when Orbi sends a new reply
+  // Message notification chime + optional TTS when Nexa sends a new reply
   useEffect(() => {
     const latest = messages[messages.length - 1];
     if (!latest || latest.id === lastPlayedMsgIdRef.current) return;
@@ -144,10 +144,10 @@ export function AiAssistant() {
 
     if (latest.role === "assistant" && latest.id !== "welcome") {
       if (!muted) {
-        playOrbiMessageTone();
+        playNexaMessageTone();
       }
       if (ttsEnabled && !muted) {
-        speakOrbiReply(
+        speakNexaReply(
           latest.content,
           voiceLang,
           () => setSpeaking(true),
@@ -160,9 +160,9 @@ export function AiAssistant() {
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
-    setOrbiMuted(next);
+    setNexaMuted(next);
     if (next) {
-      stopOrbiSpeech();
+      stopNexaSpeech();
       setSpeaking(false);
     }
   };
@@ -170,20 +170,20 @@ export function AiAssistant() {
   const toggleTts = () => {
     const next = !ttsEnabled;
     setTtsEnabled(next);
-    setOrbiTtsEnabled(next);
+    setNexaTtsEnabled(next);
     if (!next) {
       setSpeaking(false);
     }
   };
 
   const toggleVoiceLang = () => {
-    const next: OrbiVoiceLang = voiceLang === "en-US" ? "bn-BD" : "en-US";
+    const next: NexaVoiceLang = voiceLang === "en-US" ? "bn-BD" : "en-US";
     setVoiceLang(next);
-    setOrbiVoiceLang(next);
+    setNexaVoiceLang(next);
   };
 
   const handleStopSpeaking = () => {
-    stopOrbiSpeech();
+    stopNexaSpeech();
     setSpeaking(false);
   };
 
@@ -205,12 +205,12 @@ export function AiAssistant() {
       return;
     }
 
-    stopOrbiSpeech();
+    stopNexaSpeech();
     setSpeaking(false);
     setShowBubble(true);
     setListening(true);
 
-    const handle = await startOrbiRecording({
+    const handle = await startNexaRecording({
       lang: voiceLang,
       onLevel: (level) => setMicLevel(level),
       onTranscribing: () => {
@@ -253,7 +253,7 @@ export function AiAssistant() {
 
   const handleDispatch = useCallback(
     async (text: string, opts?: { confirmOrder?: boolean }) => {
-      stopOrbiSpeech();
+      stopNexaSpeech();
       setSpeaking(false);
       setShowBubble(true);
       const res = await sendMessage(text, opts);
@@ -316,11 +316,11 @@ export function AiAssistant() {
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent text-accent-fg">
                     <SparklesIcon className="h-3 w-3" />
                   </span>
-                  <span className="text-xs font-semibold text-text">Orbi</span>
+                  <span className="text-xs font-semibold text-text">Nexa</span>
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 </div>
                 <p className="text-xs leading-relaxed text-text-muted group-hover:text-text transition-colors">
-                  Hey, I&apos;m <strong className="text-text">Orbi</strong> — your
+                  Hey, I&apos;m <strong className="text-text">Nexa</strong> — your
                   NextGear shopping concierge. Tell me what you&apos;re looking
                   for and I&apos;ll handle the rest!
                 </p>
@@ -331,7 +331,7 @@ export function AiAssistant() {
               <button
                 type="button"
                 onClick={dismissGreeting}
-                aria-label="Dismiss Orbi greeting"
+                aria-label="Dismiss Nexa greeting"
                 className="rounded-md p-1 text-text-subtle hover:bg-surface-hover hover:text-text transition-colors cursor-pointer shrink-0"
               >
                 <XIcon className="h-3.5 w-3.5" />
@@ -343,7 +343,7 @@ export function AiAssistant() {
         <button
           type="button"
           onClick={handleOpenFromGreeting}
-          aria-label="Open Orbi Assistant"
+          aria-label="Open Nexa Assistant"
           className="relative group inline-flex items-center gap-2 rounded-full bg-accent px-4 py-3 text-sm font-semibold capitalize text-accent-fg shadow-xl shadow-accent/30 ring-1 ring-white/15 hover:bg-accent-hover hover:scale-[1.03] active:scale-[0.98] transition-all cursor-pointer"
         >
           {showGreeting && (
@@ -352,7 +352,7 @@ export function AiAssistant() {
             </span>
           )}
           <SparklesIcon className="h-4 w-4" />
-          <span className="hidden sm:inline">Ask Orbi</span>
+          <span className="hidden sm:inline">Ask Nexa</span>
         </button>
       </div>
     );
@@ -433,7 +433,7 @@ export function AiAssistant() {
 
                 {thinking ? (
                   <div className="flex items-center gap-1.5 text-xs text-text-muted">
-                    <span>Orbi is typing</span>
+                    <span>Nexa is typing</span>
                     <span className="h-1.5 w-1.5 rounded-full bg-accent animate-bounce" />
                     <span
                       className="h-1.5 w-1.5 rounded-full bg-accent animate-bounce"
@@ -478,7 +478,7 @@ export function AiAssistant() {
                   <button
                     type="button"
                     onClick={handleStopSpeaking}
-                    aria-label="Stop Orbi speaking"
+                    aria-label="Stop Nexa speaking"
                     title="Stop speaking"
                     className="rounded-md px-1.5 py-0.5 text-[10px] font-medium text-accent-text hover:bg-surface-hover cursor-pointer"
                   >
@@ -489,7 +489,7 @@ export function AiAssistant() {
                   type="button"
                   onClick={toggleTts}
                   aria-label={
-                    ttsEnabled ? "Disable Orbi voice replies" : "Enable Orbi voice replies"
+                    ttsEnabled ? "Disable Nexa voice replies" : "Enable Nexa voice replies"
                   }
                   title={ttsEnabled ? "Voice replies: On" : "Voice replies: Off"}
                   className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
@@ -503,7 +503,7 @@ export function AiAssistant() {
                 <button
                   type="button"
                   onClick={toggleMute}
-                  aria-label={muted ? "Unmute Orbi sounds" : "Mute Orbi sounds"}
+                  aria-label={muted ? "Unmute Nexa sounds" : "Mute Nexa sounds"}
                   title={muted ? "Unmute sounds" : "Mute sounds"}
                   className="rounded-md p-1 text-text-subtle hover:bg-surface-hover hover:text-text cursor-pointer"
                 >
@@ -622,7 +622,7 @@ export function AiAssistant() {
               value={input}
               onFocus={() => setShowBubble(true)}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask Orbi or tap mic to speak..."
+              placeholder="Ask Nexa or tap mic to speak..."
               className="flex-1 min-w-0 bg-transparent px-1 py-1 text-xs text-text placeholder:text-text-subtle focus:outline-none"
             />
           )}
@@ -655,11 +655,11 @@ export function AiAssistant() {
               onClick={() => {
                 dictationRef.current?.abort();
                 setListening(false);
-                stopOrbiSpeech();
+                stopNexaSpeech();
                 setSpeaking(false);
                 closeDock();
               }}
-              aria-label="Close Orbi"
+              aria-label="Close Nexa"
               title="Close (Esc)"
               className="rounded-full p-1 text-text-muted hover:bg-surface-hover hover:text-text transition-colors cursor-pointer"
             >

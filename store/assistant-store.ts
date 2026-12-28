@@ -88,7 +88,7 @@ const WELCOME_MESSAGE: AssistantMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "Hi! I'm Orbi, your NextGear shopping assistant. Ask me to find desk gear, show deals, add items to your bag, or checkout for you.",
+    "Hi! I'm Nexa, your NextGear shopping assistant. Ask me to find desk gear, show deals, add items to your bag, or checkout for you.",
 };
 
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -182,7 +182,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       const errText =
         error instanceof ApiError
           ? error.message
-          : "Sorry, I couldn't reach Orbi right now. Please try again.";
+          : "Sorry, I couldn't reach Nexa right now. Please try again.";
 
       set((s) => ({
         messages: [
